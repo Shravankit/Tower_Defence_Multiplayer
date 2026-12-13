@@ -38,7 +38,7 @@ public class WayPath : MonoBehaviour
         {
             isPlaceable = false;
 
-            // ✅ NEW: broadcast to all other players
+            // NEW: broadcast to all other players
             multiplayerManager?.SendTowerPlacement(tower.name, transform.position);
         }
     }

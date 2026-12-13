@@ -38,18 +38,18 @@ public class CoordinateLables : MonoBehaviour
     }
 
     // Update is called once per frame
-    void Update()
-    {
-        if (!Application.isPlaying)
-        {
-            DisplayCoordinaes();
-            UpdateGameObjectName();
-            label.enabled = true;
-        }
+    // void Update()
+    // {
+    //     if (!Application.isPlaying)
+    //     {
+    //         DisplayCoordinaes();
+    //         UpdateGameObjectName();
+    //         label.enabled = true;
+    //     }
 
-        SetLableColors();
-        ToggleText();
-    }
+    //     SetLableColors();
+    //     ToggleText();
+    // }
 
     void SetLableColors()
     {
