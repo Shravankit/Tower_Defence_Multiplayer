@@ -3,10 +3,14 @@ using NativeWebSocket;
 using System.Text;
 using System.Collections.Generic;
 using TMPro;
-using Microsoft.Unity.VisualStudio.Editor;
+// using Microsoft.Unity.VisualStudio.Editor;
 
 public class MultiplayerManager : MonoBehaviour
 {
+    [Tooltip("Off = single player: no server search, no join screen and no chat")]
+    [SerializeField] bool multiplayerEnabled = false;
+    public bool MultiplayerEnabled => multiplayerEnabled;
+
     //discovery reference
     [SerializeField] ServerDiscovery serverDiscovery;
 
@@ -53,11 +57,18 @@ public class MultiplayerManager : MonoBehaviour
     List<string> outGoingQueue = new List<string>();
 
 
+    public bool GameStarted { get; private set; }
+    public string ConnectionStatus { get; private set; } = "Searching for a server on your network...";
+    public GameObject ChatCanvas => chatDisplayText != null ? chatDisplayText.canvas.rootCanvas.gameObject : null;
+
     async private void Start()
     {
+        if (!multiplayerEnabled) return;
+
         PoolTowers();
 
         string serverIp = await serverDiscovery.FindServer();
+        ConnectionStatus = $"Server found at {serverIp}, connecting...";
 
         url = $"ws://{serverIp}:8080";
 
@@ -68,12 +79,14 @@ public class MultiplayerManager : MonoBehaviour
         webSocket.OnOpen += () =>
         {
             Debug.Log("connected");
+            ConnectionStatus = "Connected. Enter your name and join.";
             // SpawnMyPlayer();
         };
 
         webSocket.OnClose += (e) =>
         {
             Debug.Log(e);
+            ConnectionStatus = "Connection to the server closed.";
         };
 
         webSocket.OnError += (e) =>
@@ -102,7 +115,13 @@ public class MultiplayerManager : MonoBehaviour
 
         if (string.IsNullOrEmpty(nameInputField.text))
         {
-            Debug.LogError("Input field is empty");
+            ConnectionStatus = "Please enter your name first.";
+            return;
+        }
+
+        if (webSocket == null || webSocket.State != WebSocketState.Open)
+        {
+            ConnectionStatus = "Not connected to a server yet. You can play solo.";
             return;
         }
 
@@ -138,10 +157,7 @@ public class MultiplayerManager : MonoBehaviour
                 PlayerStats stats = JsonUtility.FromJson<PlayerStats>(json);
                 break;
             case "enemy":
-                enemyObjectPool.StartEnemies();
-                joinCanvas.SetActive(false);
-
-                EnableTowerPlacement();
+                StartGame();
                 break;
             case "players":
                 PlayersList players = JsonUtility.FromJson<PlayersList>(json);
@@ -153,7 +169,14 @@ public class MultiplayerManager : MonoBehaviour
                 break;
             case "tower":
                 TowerDetails td = JsonUtility.FromJson<TowerDetails>(json);
-                Instantiate(towerGameObject, new Vector3(td.x, td.y, td.z), Quaternion.identity);
+                TowerSystem.Instance.ApplyRemote(new Vector3(td.x, td.y, td.z), td.playerName, (Element)td.elements);
+                break;
+            case "powerUp":
+                PowerUpDetails powerUp = JsonUtility.FromJson<PowerUpDetails>(json);
+
+                // Already applied here when this player used it
+                if (powerUp.playerName != playerName)
+                    PowerUps.Instance.Apply((PowerUp)powerUp.kind, powerUp.playerName);
                 break;
             case "tile":
                 TileDetails tile = JsonUtility.FromJson<TileDetails>(json);
@@ -170,17 +193,33 @@ public class MultiplayerManager : MonoBehaviour
 
     public void SendTowerPlacement(string towerType, Vector3 pos)
     {
+        SendTowerPlacement(playerName, pos, Element.None);
+    }
+
+    public void SendTowerPlacement(string owner, Vector3 pos, Element elements)
+    {
         TowerDetails td = new TowerDetails
         {
             type = "tower",
-            playerName = playerName,
+            playerName = owner,
             x = pos.x,
             y = pos.y,
             z = pos.z,
+            elements = (int)elements,
         };
 
-        string json = JsonUtility.ToJson(td);
-        webSocket.SendText(json);
+        Send(td);
+    }
+
+    public void SendPowerUp(PowerUp kind)
+    {
+        Send(new PowerUpDetails { type = "powerUp", playerName = playerName, kind = (int)kind });
+    }
+
+    // Does nothing in a solo game
+    void Send(object message)
+    {
+        webSocket?.SendText(JsonUtility.ToJson(message));
     }
 
     public void SendTileDetails(string id, bool isPlaced)
@@ -191,24 +230,34 @@ public class MultiplayerManager : MonoBehaviour
             id = id,
             isPlaced = isPlaced
         };
-        string json = JsonUtility.ToJson(tile);
-        webSocket.SendText(json);
+        Send(tile);
+    }
+
+    public void PlaySolo()
+    {
+        playerName = string.IsNullOrWhiteSpace(nameInputField.text) ? "Player" : nameInputField.text;
+        StartGame();
+    }
+
+    void StartGame()
+    {
+        if (GameStarted) return;
+
+        GameStarted = true;
+        if (multiplayerEnabled) enemyObjectPool.StartEnemies(); // single player: the WaveSystem spawns them
+        joinCanvas.SetActive(false);
     }
 
     public void SendStartStatus()
     {
-        enemyObjectPool.StartEnemies();
-        joinCanvas.SetActive(false);
-
-        EnableTowerPlacement();
+        StartGame();
 
         EnemyPoolStats enemyPool = new EnemyPoolStats
         {
             type = "enemy",
         };
 
-        string json = JsonUtility.ToJson(obj: enemyPool);
-        webSocket.SendText(message: json);
+        Send(enemyPool);
     }
 
     public void SendChatMessage()
@@ -221,17 +270,9 @@ public class MultiplayerManager : MonoBehaviour
             chatMsg = message
         };
 
-        string json = JsonUtility.ToJson(chat);
-        webSocket.SendText(json);
+        Send(chat);
         chatDisplayText.text += playerName + ": " + message + "\n";
         chatInputField.text = "";
-    }
-
-    void SpawnRemoteTower(TowerDetails td)
-    {
-        Vector3 pos = new Vector3(td.x, td.y, td.z);
-        Instantiate(towerGameObject, pos, Quaternion.identity);
-        Debug.Log($"Remote tower placed by {td.playerName} at {pos}");
     }
 
     void SpawnMyPlayer()
@@ -261,16 +302,11 @@ public class MultiplayerManager : MonoBehaviour
 #endif
     }
 
-    public void EnableTowerPlacement()
-    {
-        foreach (WayPathMultiplayer tile in tiles.Values)
-        {
-            tile.CanStartPlacing = true;
-        }
-    }
-
     async void OnApplicationQuit()
     {
+        // Still null when no LAN server was found before quitting
+        if (webSocket == null) return;
+
         await webSocket.Close();
     }
 
@@ -286,6 +322,14 @@ public class MultiplayerManager : MonoBehaviour
         public float x;
         public float y;
         public float z;
+        public int elements;
+    }
+
+    public class PowerUpDetails
+    {
+        public string type;
+        public string playerName;
+        public int kind;
     }
 
     public class TileDetails

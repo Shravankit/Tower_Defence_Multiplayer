@@ -1,10 +1,8 @@
-using System;
 using UnityEngine;
 
 public class WayPathMultiplayer : MonoBehaviour
 {
     [SerializeField] bool isPlaceable;
-    [SerializeField] TowerMultiplayer towerMultiplayer;
 
     [SerializeField] MultiplayerManager multiplayerManager;
 
@@ -23,13 +21,6 @@ public class WayPathMultiplayer : MonoBehaviour
         }
     }
 
-    bool canStartPlacing = false;
-    public bool CanStartPlacing
-    {
-        get => canStartPlacing;
-        set => canStartPlacing = value;
-    }
-
     /// <summary>
     /// Awake is called when the script instance is being loaded.
     /// </summary>
@@ -38,25 +29,11 @@ public class WayPathMultiplayer : MonoBehaviour
         if (string.IsNullOrEmpty(ID))
         {
             ID = this.gameObject.name;
-
-            multiplayerManager.tiles.Add(ID, this);
         }
-    }
 
-
-    private void OnMouseDown()
-    {
-        if (canStartPlacing == false) return;
-        if (!IsPlaceable) return;
-
-        bool isTowerPlaced = towerMultiplayer.TowerInstantiate(towerMultiplayer, transform.position, multiplayerManager.playerName);
-
-        if (isTowerPlaced)
+        if (!multiplayerManager.tiles.TryAdd(ID, this))
         {
-            IsPlaceable = false;
-
-            multiplayerManager.SendTowerPlacement(towerMultiplayer.name, transform.position);
-            multiplayerManager.SendTileDetails(ID, IsPlaceable);
+            Debug.LogWarning($"Duplicate tile {ID}: two tiles share this coordinate, delete one of them.", this);
         }
     }
 }
