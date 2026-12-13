@@ -1,65 +1,58 @@
-using System.Collections;
-using System.Collections.Generic;
 using UnityEngine;
 
 public class ToargetLocator : MonoBehaviour
 {
 
-    Transform enemyTarget;
+    Enemies enemyTarget;
+    int lastParticles;
     [SerializeField] Transform weapon;
     [SerializeField] ParticleSystem towerParticles;
     [SerializeField] float towerRange = 15f;
 
+    public ParticleSystem Particles => towerParticles;
+    public float Range => towerRange + RangeBonus;
+    public float RangeBonus { get; set; }
+    public TargetMode Mode { get; set; } = TargetMode.First;
+
 
     void Update()
     {
+        FindTarget();
         AimWeapon();
-        FindClosestTarget();
+        PlayShots();
     }
 
-    void FindClosestTarget()
+    // Every bolt is a particle, so one more particle is one more shot
+    void PlayShots()
     {
-        Enemies[] enemies = FindObjectsOfType<Enemies>();
-        Transform closestTarget = null;
-        float maxDistance = Mathf.Infinity;
+        int particles = towerParticles.particleCount;
+        if (particles > lastParticles) GameAudio.Play(Sound.Shoot, transform.position);
+        lastParticles = particles;
+    }
 
-        foreach (Enemies enemy in enemies)
-        {
-            float targetDistance = Vector3.Distance(transform.position, enemy.transform.position);
-
-            if(targetDistance < maxDistance)
-            {
-                closestTarget = enemy.transform;
-                maxDistance = targetDistance;
-            }
-        }
-
-        enemyTarget = closestTarget;
+    void FindTarget()
+    {
+        enemyTarget = Enemies.Target(transform.position, Range, Mode);
     }
 
     void AimWeapon()
     {
-        if(enemyTarget != null)
-        {
-            float targetDistance = Vector3.Distance(transform.position, enemyTarget.position);
+        Attack(enemyTarget != null);
 
-            weapon.LookAt(enemyTarget);
+        // Nothing in range: turn to the enemy that comes next
+        Enemies lookAt = enemyTarget != null ? enemyTarget : Enemies.Closest(transform.position, Mathf.Infinity);
+        if (lookAt == null) return;
 
-            if(targetDistance < towerRange)
-            {
-                Attack(true); 
-            }
-            else
-            {
-                Attack(false);
-            }
-        }
+        // Aim where the enemy will be when the bolt arrives
+        Vector3 goal = lookAt.transform.position;
+        float flight = Vector3.Distance(weapon.position, goal) / towerParticles.main.startSpeed.constant;
+        weapon.LookAt(goal + lookAt.Movement.Velocity * flight);
     }
 
     void Attack(bool isActive)
     {
         var ParticleEmission = towerParticles.emission;
-        
+
         ParticleEmission.enabled = isActive;
     }
 }
