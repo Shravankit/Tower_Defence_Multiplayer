@@ -10,6 +10,9 @@ public class Enemy : MonoBehaviour
     
     Banking banking;
 
+    /// <summary>Multiplies the gold for a kill and the loss at the castle, for bosses.</summary>
+    public int Value { get; set; } = 1;
+
     void Start()
     {
         banking = FindObjectOfType<Banking>();
@@ -23,7 +26,8 @@ public class Enemy : MonoBehaviour
             Debug.LogError("something wrong in banking");
             return; 
         }
-        banking.Deposit(goldReward);
+        banking.Deposit(goldReward * Value);
+        GameEffects.Text(transform.position, $"+{goldReward * Value}", UiKit.Gold);
     }
 
     public void GoldWithdraw()
@@ -33,6 +37,11 @@ public class Enemy : MonoBehaviour
             Debug.LogError("something wrong in banking");
             return; 
         }
-        banking.Withdraw(goldPenalty);
+
+        GameAudio.Play(Sound.CastleHit);
+        GameEffects.Text(transform.position, $"-{goldPenalty * Value}", UiKit.Danger);
+        if (GameHud.Instance != null) GameHud.Instance.Toast($"An enemy reached the castle!  -{goldPenalty * Value} gold", UiKit.Danger);
+
+        banking.Withdraw(goldPenalty * Value);
     }
 }

@@ -13,6 +13,9 @@ public class Banking : MonoBehaviour
     [SerializeField] TextMeshProUGUI score;
     [SerializeField] TextMeshProUGUI winText;
 
+    // With a listener (the game over screen) the scene is not reloaded at once
+    public event System.Action Bankrupt;
+
     public int CurrentBalance
     {
         get
@@ -45,7 +48,8 @@ public class Banking : MonoBehaviour
         if(currentBalance < 0)
         {
             //lose the game then re start again
-            ReloadScene();
+            if (Bankrupt != null) Bankrupt();
+            else ReloadScene();
         }
     }
 
@@ -54,7 +58,8 @@ public class Banking : MonoBehaviour
     {
         score.text = currentBalance.ToString();
     }
-    void ReloadScene()
+
+    public void ReloadScene()
     {
         Scene currentScene = SceneManager.GetActiveScene();
         SceneManager.LoadScene(currentScene.buildIndex);

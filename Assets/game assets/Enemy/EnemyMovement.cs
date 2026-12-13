@@ -1,7 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.SocialPlatforms;
 
 [RequireComponent(typeof(Enemy))]
 public class EnemyMovement : MonoBehaviour
@@ -11,9 +10,29 @@ public class EnemyMovement : MonoBehaviour
     [SerializeField][Range(0f, 5f)] float Speed;
     Enemy enemy;
 
+    PathFinder pathFinder;
+    Vector2Int? startCoordinates;
+    int tile;
+    float percent;
+
+    public float SpeedMultiplier { get; set; } = 1f;
+
+    /// <summary>Road that is left to the castle.</summary>
+    public float TilesLeft => path.Count - tile - percent;
+
+    /// <summary>World units per second, so towers can aim ahead.</summary>
+    public Vector3 Velocity => tile == 0 ? Vector3.zero : transform.forward * (10f * Speed * SpeedMultiplier);
+
+    // Without this the enemy starts at the first tile of the path
+    public void SetStart(Vector2Int coordinates)
+    {
+        startCoordinates = coordinates;
+    }
 
     void OnEnable()
     {
+        tile = 0;
+        percent = 0f;
         FindPath();
         ReturnPosition();
         StartCoroutine(EnemyIntendedPath());
@@ -42,10 +61,20 @@ public class EnemyMovement : MonoBehaviour
                 path.Add(waypath);
             }
         }
+
+        if (pathFinder == null) pathFinder = FindObjectOfType<PathFinder>();
+
+        // Scenes without a PathFinder keep following the tiles in hierarchy order
+        if (pathFinder == null || path.Count == 0) return;
+
+        Vector2Int start = startCoordinates ?? PathFinder.ToCoordinates(path[0].transform.position);
+        path = pathFinder.FindRoute(start);
     }
 
     void ReturnPosition()
     {
+        if (path.Count == 0) return;
+
         transform.position = path[0].transform.position;
     }
 
@@ -63,20 +92,20 @@ public class EnemyMovement : MonoBehaviour
             Debug.LogWarning("No paths found. Exiting EnemyIntendedPath.");
             yield break;
         }
-        foreach (WayPath wayPath in path)
+        for (tile = 0; tile < path.Count; tile++)
         {
 
             Vector3 startPosition = transform.position;
-            Vector3 endPosition = wayPath.transform.position;
-            float percent = 0f;
+            Vector3 endPosition = path[tile].transform.position;
+            percent = 0f;
 
             transform.LookAt(endPosition);
 
             while (percent < 1f)
             {
-                percent += Time.deltaTime * Speed;
+                percent += Time.deltaTime * Speed * SpeedMultiplier;
                 transform.position = Vector3.Lerp(startPosition, endPosition, percent);
-                yield return new WaitForEndOfFrame();
+                yield return null;
             }
         }
         FinishPath();
