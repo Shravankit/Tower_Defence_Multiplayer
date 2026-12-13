@@ -103,3 +103,6 @@ il2cpp_cache/
 !/[Aa]ssets/
 !/[Pp]ackages/
 !/[Pp]rojectSettings/
+*.slnx
+*.bak
+MultiplayerBuilds/
